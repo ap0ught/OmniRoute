@@ -118,6 +118,11 @@ export const PACK_ARTIFACT_ROOT_ALLOWED_EXACT_PATHS: string[] = [
   // the runtime. Included via the package.json "files": ["bin/"] entry, so they
   // must be allowed here. Each script is self-documenting via --help.
   "bin/_ops-common.sh",
+  // Standalone Antigravity bridge proxy (BRIDGE_PORT/ROUTER_URL/CERT_DIR in
+  // .env.example) run directly by self-hosters — not imported by the runtime
+  // or the CLI bin entries. Included via the package.json "files": ["bin/"]
+  // entry, so it must be allowed here.
+  "bin/antigravity-bridge.mjs",
   "bin/cold-start-bench.sh",
   "bin/restore-data.sh",
   "bin/restore-policies.sh",

@@ -117,7 +117,8 @@ describe("provider page — proxy save refreshes per-connection proxy badges", (
 
   it("re-resolves connection proxies when ProxyConfigModal reports a save", async () => {
     const { useProviderConnections } = await import("../hooks/useProviderConnections");
-    const ProviderModalsPanel = (await import("../components/ProviderModalsPanel")).default;
+    const ProviderModalsPanel = (await import("../components/ProviderModalsPanel"))
+      .default as unknown as React.ComponentType<Record<string, unknown>>;
 
     type HookResult = ReturnType<typeof useProviderConnections>;
     let hook: HookResult | null = null;
@@ -195,7 +196,7 @@ describe("provider page — proxy save refreshes per-connection proxy badges", (
         t: (key: string) => key,
       };
 
-      return <ProviderModalsPanel {...(panelProps as never)} />;
+      return <ProviderModalsPanel {...panelProps} />;
     }
 
     await act(async () => {

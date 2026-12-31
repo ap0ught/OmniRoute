@@ -193,7 +193,15 @@ jobs:
             gh issue comment "$EXISTING" --repo "$GITHUB_REPOSITORY" --body-file issue-body.md
             echo "Updated existing issue #$EXISTING"
           else
-            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --label base-red --body-file issue-body.md
+            # Forks don't inherit upstream's labels — a missing `base-red` label
+            # used to fail this step (and the whole job) after a successful
+            # validation. Ensure it exists, and never let labeling block the
+            # tracking issue itself.
+            gh label create base-red --repo "$GITHUB_REPOSITORY" --color B60205 \
+              --description "Release/main tip is red — PRs cut now inherit these failures" \
+              2>/dev/null || true
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --label base-red --body-file issue-body.md \
+              || gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file issue-body.md
           fi
 
       - name: Close tracking issue when the branch is green again
@@ -311,7 +319,13 @@ jobs:
             gh issue comment "$EXISTING" --repo "$GITHUB_REPOSITORY" --body-file issue-body.md
             echo "Updated existing issue #$EXISTING"
           else
-            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --label base-red --body-file issue-body.md
+            # See release-green above: ensure `base-red` exists so a label-less
+            # fork can't fail the step after a successful validation.
+            gh label create base-red --repo "$GITHUB_REPOSITORY" --color B60205 \
+              --description "Release/main tip is red — PRs cut now inherit these failures" \
+              2>/dev/null || true
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --label base-red --body-file issue-body.md \
+              || gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file issue-body.md
           fi
 
       - name: Close tracking issue when the branch is green again
@@ -550,8 +564,15 @@ jobs:
           EXISTING=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
             --search "in:title $TITLE" --json number --jq '.[0].number' 2>/dev/null || echo "")
           if [ -z "$EXISTING" ]; then
-            EXISTING=$(gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --label quality-gate-finding \
+            # Forks don't inherit upstream's labels — ensure the tracker label
+            # exists so creating the living issue can't fail the job.
+            gh label create quality-gate-finding --repo "$GITHUB_REPOSITORY" --color BFD4F2 \
+              --description "Surfaced by the new quality gates (PR #3471), frozen in an allowlist pending fix" \
+              2>/dev/null || true
+            EXISTING=$( { gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --label quality-gate-finding \
               --body "Living tracker for the velocity-phase baseline budget (docs/architecture/QUALITY_GATES.md → Velocity phase). One comment per nightly run; the newest comment is the current state." \
+              || gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" \
+              --body "Living tracker for the velocity-phase baseline budget (docs/architecture/QUALITY_GATES.md → Velocity phase). One comment per nightly run; the newest comment is the current state."; } \
               | grep -oE '[0-9]+$')
           fi
           gh issue comment "$EXISTING" --repo "$GITHUB_REPOSITORY" --body-file headroom-comment.md

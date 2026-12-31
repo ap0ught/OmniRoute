@@ -9,8 +9,28 @@
  */
 
 import fs from "fs";
+import * as nodeModule from "node:module";
 import path from "path";
-import { ZipFile } from "yazl";
+import type { ZipFile } from "yazl";
+
+// Runtime-require evasion (mirrors src/lib/db/adapters/runtimeRequire.ts):
+// this module is reachable from the browser/middleware graphs (via
+// usageHistory ← pendingRequestScope ← providerRequestLogging ← proxyFetch),
+// where Turbopack cannot resolve yazl's Node builtins from a static import.
+// Loading via a dynamic-specifier createRequire keeps yazl on Node's loader
+// at server runtime and out of those bundles entirely. Guarded init for the
+// browser graph's empty node:module stub — only called server-side.
+const runtimeRequire =
+  typeof nodeModule.createRequire === "function"
+    ? nodeModule.createRequire(process.argv[1] || process.cwd())
+    : () => {
+        throw new Error("yazl is server-only");
+      };
+
+function loadZipFile(): typeof ZipFile {
+  return (Reflect.apply(runtimeRequire, undefined, ["yazl"]) as { ZipFile: typeof ZipFile })
+    .ZipFile;
+}
 import { getDbInstance, isCloud, isBuildPhase, DATA_DIR } from "../db/core";
 import { getLegacyDotDataDir, isSamePath } from "../dataPaths";
 import { getAppLogFilePath } from "../logEnv";
@@ -205,7 +225,8 @@ function createLegacyArchive(targets: ArchiveTarget[]): Promise<string> {
     const timestamp = new Date().toISOString().replace(/[:]/g, "-");
     const archiveFilename = `${timestamp}_legacy-request-logs.zip`;
     const archivePath = path.join(LOG_ARCHIVES_DIR, archiveFilename);
-    const zipFile = new ZipFile();
+    const ZipFileCtor = loadZipFile();
+    const zipFile = new ZipFileCtor();
     const output = fs.createWriteStream(archivePath);
 
     let settled = false;

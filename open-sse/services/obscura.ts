@@ -16,7 +16,25 @@
  */
 
 import { spawn, type ChildProcess } from "node:child_process";
+import * as nodeModule from "node:module";
 import { createServer } from "node:net";
+
+// Runtime-require evasion (mirrors ./browserPool.ts): this module is
+// reachable from dashboard client components (browserPool ← zai-web
+// executor ← webCookie validation), and Turbopack cannot resolve
+// playwright's Node builtins for the browser graph from a literal import.
+// Guarded init for the browser graph's empty node:module stub — the loader
+// only ever runs server-side.
+const runtimeRequire =
+  typeof nodeModule.createRequire === "function"
+    ? nodeModule.createRequire(process.argv[1] || process.cwd())
+    : () => {
+        throw new Error("playwright is server-only");
+      };
+
+function loadPlaywright(): typeof import("playwright") {
+  return Reflect.apply(runtimeRequire, undefined, ["playwright"]) as typeof import("playwright");
+}
 
 export interface ObscuraConnection {
   /** Playwright Browser connected over CDP to the shared Obscura server. */
@@ -142,7 +160,7 @@ export async function connectObscuraBrowser(): Promise<ObscuraConnection | null>
   const server = await ensureObscuraServer();
   if (!server) return null;
   try {
-    const { chromium } = await import("playwright");
+    const { chromium } = loadPlaywright();
     const browser = await chromium.connectOverCDP(server.endpoint);
     return { browser, child: server.child };
   } catch {

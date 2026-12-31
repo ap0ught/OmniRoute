@@ -125,6 +125,70 @@ const minimalBuildAliases = isMinimalBuild
     }
   : {};
 
+// Browser-graph stand-ins for Node.js builtins. Dashboard client components
+// transitively import server modules (db/*, cliRuntime, …) whose top-level
+// builtin imports Turbopack hard-fails with "Module not found" in the
+// browser graph (webpack-era builds silently shimmed builtins). The
+// conditional `browser` alias swaps builtins for an inert stub ONLY in the
+// browser bundle; server/SSR-server/middleware graphs keep the real
+// builtin. See scripts/build/stubs/node-builtin-browser.ts.
+const NODE_BUILTIN_BROWSER_ALIASES = Object.fromEntries(
+  [
+    "assert",
+    "async_hooks",
+    "buffer",
+    "child_process",
+    "cluster",
+    "console",
+    "constants",
+    "crypto",
+    "diagnostics_channel",
+    "dgram",
+    "dns",
+    "dns/promises",
+    "domain",
+    "events",
+    "fs",
+    "fs/promises",
+    "http",
+    "http2",
+    "https",
+    "inspector",
+    "inspector/promises",
+    "module",
+    "net",
+    "os",
+    "path",
+    "perf_hooks",
+    "process",
+    "punycode",
+    "querystring",
+    "readline",
+    "readline/promises",
+    "sea",
+    "sqlite",
+    "stream",
+    "stream/promises",
+    "string_decoder",
+    "test",
+    "timers",
+    "timers/promises",
+    "tls",
+    "trace_events",
+    "tty",
+    "url",
+    "util",
+    "v8",
+    "vm",
+    "wasi",
+    "worker_threads",
+    "zlib",
+  ].flatMap((builtin) => [
+    [builtin, { browser: "./scripts/build/stubs/node-builtin-browser.ts" }],
+    [`node:${builtin}`, { browser: "./scripts/build/stubs/node-builtin-browser.ts" }],
+  ])
+);
+
 function readTimeoutMs(...values) {
   for (const value of values) {
     const normalized = typeof value === "string" ? value.trim() : value;
@@ -185,6 +249,7 @@ const nextConfig = {
       // (#11343). See scripts/build/better-sqlite3-stub-flag.mjs.
       ...betterSqlite3AliasFor(process.env),
       ...minimalBuildAliases,
+      ...NODE_BUILTIN_BROWSER_ALIASES,
     },
     // src/lib/agentSkills/generator.ts builds its fs base path from a runtime
     // `outputDir` parameter (`path.join(process.cwd(), outputDir)`), which is
@@ -372,6 +437,17 @@ const nextConfig = {
     // resolves the same circular graph via live bindings, so keep the SDK
     // out of the webpack server bundle.
     "@modelcontextprotocol/sdk",
+    // playwright/sharp/ioredis/yazl/socks are loaded at runtime via
+    // dynamic-specifier createRequire at their import sites (see
+    // browserPool.ts / cursorImages.ts / rateLimiter.ts), which keeps them
+    // out of the Turbopack browser bundle entirely; externalizing here keeps
+    // the server runtime on Node's loader too, matching sql.js/tiktoken.
+    "playwright",
+    "playwright-core",
+    "sharp",
+    "ioredis",
+    "socks",
+    "yazl",
     "child_process",
     "fs",
     "path",

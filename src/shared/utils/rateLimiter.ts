@@ -1,4 +1,19 @@
 import type Redis from "ioredis";
+import * as nodeModule from "node:module";
+
+// Runtime-require evasion (mirrors open-sse/utils/tlsClient.ts): this module
+// is reachable from the browser/middleware graphs (via apiKeyPolicy and the
+// db chain), where Turbopack cannot resolve ioredis's Node builtins from a
+// literal `await import("ioredis")`. Loading via a dynamic-specifier
+// createRequire keeps ioredis on Node's loader at server runtime and out of
+// those bundles entirely. Guarded init for the browser graph's empty
+// node:module stub — the loader only ever runs server-side.
+const runtimeRequire =
+  typeof nodeModule.createRequire === "function"
+    ? nodeModule.createRequire(process.argv[1] || process.cwd())
+    : () => {
+        throw new Error("ioredis is server-only");
+      };
 
 // Redis is optional. When REDIS_URL is unset, use a process-local fallback
 // instead of probing localhost on every API request.
@@ -70,8 +85,10 @@ export function getRedisClient(): Promise<Redis> {
 
   if (!redisClientPromise) {
     redisClientPromise = (async () => {
-      // Lazy dynamic import — see the #6559 note above the singleton declaration.
-      const mod = await import("ioredis");
+      // Lazy runtime require — see the #6559 note above the singleton declaration.
+      const mod = Reflect.apply(runtimeRequire, undefined, ["ioredis"]) as {
+        default?: typeof Redis;
+      };
       const RedisCtor = (mod.default ?? mod) as typeof Redis;
       const client = new RedisCtor(REDIS_URL, {
         maxRetriesPerRequest: 3,

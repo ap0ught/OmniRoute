@@ -558,6 +558,26 @@ export const v1CountTokensSchema = z
   })
   .catchall(z.unknown());
 
+/**
+ * POST /v1/responses/input_tokens body (OpenAI Responses token-count preflight).
+ * Deliberately permissive: the local counter tolerates clients that send only
+ * `{ model }` (counts zero), server-held context references
+ * (`previous_response_id`), and free-form `text`/`reasoning`/`tool_choice`
+ * shapes it merely stringifies for counting — so every field is optional and
+ * unknown keys pass through. Only the documented field types are enforced.
+ */
+export const v1ResponsesInputTokensSchema = z
+  .object({
+    model: z.string().optional(),
+    instructions: z.string().optional(),
+    input: z.union([z.string(), z.array(z.unknown())]).optional(),
+    tools: z.array(z.unknown()).optional(),
+    tool_choice: z.unknown().optional(),
+    text: z.unknown().optional(),
+    reasoning: z.unknown().optional(),
+  })
+  .catchall(z.unknown());
+
 // ── Search Schemas ─────────────────────────────────────────────────────
 // Unified search request/response schemas. Final contract — all fields optional
 // with defaults. New features add implementations, not new fields.

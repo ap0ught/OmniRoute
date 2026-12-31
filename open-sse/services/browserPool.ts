@@ -25,8 +25,30 @@
  */
 
 import { Buffer } from "node:buffer";
+import * as nodeModule from "node:module";
 
 import { connectObscuraBrowser } from "./obscura.ts";
+
+// Runtime-require evasion (mirrors open-sse/utils/tlsClient.ts): this module
+// is reachable from dashboard client components (via the zai-web executor ←
+// webCookie validation), and Turbopack cannot resolve playwright's Node
+// builtins for the browser graph from a literal import. Loading via a
+// dynamic-specifier createRequire keeps playwright on Node's loader at
+// server runtime and out of the client bundle entirely. The browser graph
+// gets an empty node:module stub, so guard the init — the loader itself is
+// only ever invoked server-side.
+const runtimeRequire =
+  typeof nodeModule.createRequire === "function"
+    ? nodeModule.createRequire(process.argv[1] || process.cwd())
+    : () => {
+        throw new Error("playwright is server-only");
+      };
+
+function loadPlaywright(): typeof import("playwright") {
+  // Keep the specifier dynamic. Turbopack rewrites a literal createRequire
+  // call to a hashed external name that is absent at runtime.
+  return Reflect.apply(runtimeRequire, undefined, ["playwright"]) as typeof import("playwright");
+}
 
 type Browser = import("playwright").Browser;
 type BrowserContext = import("playwright").BrowserContext;
@@ -312,7 +334,7 @@ async function launchBrowserInstance(
   // A headed browser must be a real windowed Chromium, so the engine
   // preference below applies to the headless path only.
   if (!headless) {
-    const { chromium } = await import("playwright");
+    const { chromium } = loadPlaywright();
     return chromium.launch(resolvePlainBrowserLaunchOptions(options));
   }
 
@@ -338,7 +360,7 @@ async function launchBrowserInstance(
   // Fallback: plain Playwright. Works for Claude web (cookie-only auth) but
   // DDG's VQD challenge will detect this Chromium build.
   state.engine = "chromium";
-  const { chromium } = await import("playwright");
+  const { chromium } = loadPlaywright();
   return chromium.launch(resolvePlainBrowserLaunchOptions(options));
 }
 

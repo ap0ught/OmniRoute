@@ -356,6 +356,7 @@ export default function Sidebar({
           {
             id: "pinned" as SidebarSectionId,
             title: getSidebarLabel("pinnedSection", "Pinned"),
+            showTitle: true,
             children: pinnedItemList,
           },
           ...visibleSections.slice(insertIndex),

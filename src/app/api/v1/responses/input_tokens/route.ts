@@ -8,6 +8,12 @@ import {
   type TokenizerContext,
 } from "@/shared/utils/tiktokenCounter";
 import { extractApiKey, isValidApiKey } from "@/sse/services/auth";
+import { v1ResponsesInputTokensSchema } from "@/shared/validation/schemas";
+import {
+  formatValidationMessage,
+  isValidationFailure,
+  validateBody,
+} from "@/shared/validation/helpers";
 import { errorResponse } from "@omniroute/open-sse/utils/error.ts";
 import { HTTP_STATUS } from "@omniroute/open-sse/config/constants.ts";
 
@@ -146,13 +152,19 @@ async function postHandler(request: Request): Promise<Response> {
     return json({ error: { message: "Invalid JSON body", type: "invalid_request_error" } }, 400);
   }
 
-  const record = asRecord(body);
-  if (!record) {
+  const validation = validateBody(v1ResponsesInputTokensSchema, body);
+  if (isValidationFailure(validation)) {
     return json(
-      { error: { message: "Request body must be a JSON object", type: "invalid_request_error" } },
+      {
+        error: {
+          message: formatValidationMessage(validation.error),
+          type: "invalid_request_error",
+        },
+      },
       400
     );
   }
+  const record = validation.data as Record<string, unknown>;
 
   // Preserve the same API-key and model-policy boundary as the catch-all
   // Responses route this static route shadows. Token counting is local, but it

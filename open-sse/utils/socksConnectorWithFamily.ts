@@ -1,5 +1,31 @@
+import * as nodeModule from "node:module";
+
 import { Agent, buildConnector, type Dispatcher } from "undici";
-import { SocksClient, type SocksProxy } from "socks";
+import type { SocksProxy } from "socks";
+
+// Runtime-require evasion (mirrors ./tlsClient.ts): this module is reachable
+// from dashboard client components (via proxyFetch ← quotaCache ← combo
+// strategies), and Turbopack cannot resolve socks's Node builtins for the
+// browser graph from a static import. Loading via a dynamic-specifier
+// createRequire keeps socks on Node's loader at server runtime and out of
+// the client bundle entirely. Guarded init for the browser graph's empty
+// node:module stub — the loader only ever runs server-side, inside the
+// connector callback below.
+const runtimeRequire =
+  typeof nodeModule.createRequire === "function"
+    ? nodeModule.createRequire(process.argv[1] || process.cwd())
+    : () => {
+        throw new Error("socks is server-only");
+      };
+
+type SocksClientCtor = typeof import("socks").SocksClient;
+
+function loadSocksClient(): SocksClientCtor {
+  const mod = Reflect.apply(runtimeRequire, undefined, ["socks"]) as {
+    SocksClient: SocksClientCtor;
+  };
+  return mod.SocksClient;
+}
 
 const DEFAULT_SOCKS_HANDSHAKE_TIMEOUT_MS = 10_000;
 const MAX_SOCKS_HANDSHAKE_TIMEOUT_MS = 120_000;
@@ -68,7 +94,7 @@ export function socksConnectorWithFamily(
       httpSocket?: unknown;
     };
     try {
-      const r = await SocksClient.createConnection({
+      const r = await loadSocksClient().createConnection({
         command: "connect",
         proxy,
         timeout: handshakeTimeout,

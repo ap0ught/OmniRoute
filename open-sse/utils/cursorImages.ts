@@ -22,6 +22,7 @@
 
 import crypto from "node:crypto";
 import dns from "node:dns";
+import * as nodeModule from "node:module";
 import { isIP } from "node:net";
 import {
   parseAndValidatePublicUrl,
@@ -32,10 +33,29 @@ import type { EncodedImage } from "./cursorAgentProtobuf.ts";
 
 type SharpFactory = (typeof import("sharp"))["default"];
 
+// Runtime-require evasion (mirrors ./tlsClient.ts): this module is reachable
+// from dashboard client components (via zai-web/protocol ← webCookie
+// validation), and Turbopack cannot resolve sharp's Node builtins for the
+// browser graph from a literal import. Loading via a dynamic-specifier
+// createRequire keeps sharp on Node's loader at server runtime and out of
+// the client bundle entirely. Guarded init for the browser graph's empty
+// node:module stub — the loader only ever runs server-side.
+const runtimeRequire =
+  typeof nodeModule.createRequire === "function"
+    ? nodeModule.createRequire(process.argv[1] || process.cwd())
+    : () => {
+        throw new Error("sharp is server-only");
+      };
+
 let sharpFactoryPromise: Promise<SharpFactory> | undefined;
 
 function loadSharp(): Promise<SharpFactory> {
-  sharpFactoryPromise ??= import("sharp").then((module) => module.default);
+  sharpFactoryPromise ??= (async () => {
+    const mod = Reflect.apply(runtimeRequire, undefined, ["sharp"]) as {
+      default?: SharpFactory;
+    };
+    return mod.default ?? (mod as unknown as SharpFactory);
+  })();
   return sharpFactoryPromise;
 }
 
